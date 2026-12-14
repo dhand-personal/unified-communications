@@ -9,7 +9,7 @@ Bash directly.
 Usage:
   manage_config.py --show
   manage_config.py --init '{"gmail": {"status": "live", "access": "mcp", "notes": ""}, ...}'
-  manage_config.py --add gong --status planned --access api --notes "Needs Gong API key with transcript scope"
+  manage_config.py --add gong --status planned --access mcp --notes "Gong admin has not enabled the MCP integration yet"
   manage_config.py --add salesforce --status live --access mcp --may-duplicate gmail,gong --notes "Einstein Activity Capture syncs Gmail + Gong calls in as activities"
   manage_config.py --remove gong
 

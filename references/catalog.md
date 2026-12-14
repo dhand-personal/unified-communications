@@ -2,7 +2,7 @@
 
 For each source: what it's for, the realistic way to connect to it, and — critically — whether the easy path gives you a full transcript or just a summary. Use this during the setup interview and whenever someone asks to add a connector.
 
-**Default order: MCP first, API only if asked (or if the MCP structurally can't do it).** If an MCP connector for a source is already present and connected, use it — that's simpler and needs no separate credentials. Only reach for a direct API integration when there's no MCP for that source, the person specifically asks for API access, or (Gong being the one confirmed case of this below) the connected MCP is documented to never return what's actually needed, no matter which of its tools gets called. Some MCP servers bundle more than one tool (some full-content, some summary-only) — when that's the case, the note below says so, and the goal is to call the full-content tool when that's what's needed, not to treat "MCP" as automatically summary-only.
+**Default order: MCP first, API only if asked (or if the MCP structurally can't do it).** If an MCP connector for a source is already present and connected, use it — that's simpler and needs no separate credentials. Only reach for a direct API integration when there's no MCP for that source, the person specifically asks for API access, or the connected MCP is documented to never return what's actually needed, no matter which of its tools gets called. Some MCP servers bundle more than one tool (some full-content, some summary-only) — when that's the case, the note below says so, and the goal is to call the full-content tool when that's what's needed, not to treat "MCP" as automatically summary-only.
 
 Only mark a source `"status": "live"` in the config if you've actually confirmed the access path works in this session: an MCP tool is present and connected, or a direct API integration has been set up and verified with a lightweight check call. For the API path, "set up" means the person configuring their own credentials as environment variables (or whatever mechanism that integration's setup calls for) on their own machine, following instructions you give them — never the person pasting a raw API key, secret, or token into the conversation for you to hold, type into a command, or write into a file on their behalf. Treat those exactly like a password: give steps, don't collect the value. Everything else stays `"planned"` until access is confirmed working this way, no matter how confident it seems.
 
@@ -14,47 +14,23 @@ Only mark a source `"status": "live"` in the config if you've actually confirmed
 
 ## Meetings and calls
 
-**Gong** — now confirmed directly from Gong's own official MCP documentation, and it turns out the original caution about Gong was correct: **the Gong MCP server never returns raw transcripts, full stop, no matter which tool is called.** It exposes exactly three tools: `ask_account` (natural-language Q&A about one account), `ask_deal` (same, for one CRM deal), and `generate_brief` (a structured, multi-category summary — themes, stakeholders, risks, next steps — for an account, deal, or contact). Each analyzes calls and emails and returns a synthesized answer; each also has an `includeSources` parameter (default `false`) that, when true, returns *links* to the calls/emails used, not their content. Gong's own docs state it plainly: "Raw data such as call transcripts, message bodies, and activity lists is not returned." It's read-only, and private calls are excluded from everything.
+**Gong**: MCP only in this skill; there's no Gong API path. Confirmed from Gong's own docs ([Gong MCP server tools](https://help.gong.io/docs/gong-mcp-server-tools), [About Gong MCP server](https://help.gong.io/docs/about-gong-mcp-server), [Enable supported AI tools](https://help.gong.io/docs/enable-supported-ai-tools-for-gong)), checked December 2026. Not yet tested against a live Gong workspace.
 
-This is the one real exception to "default to MCP" in this whole catalog: the Gong MCP doesn't just default to summaries, it is structurally incapable of returning a full transcript through any tool it offers. Because of that, Gong is the one source in this catalog where MCP-vs-API isn't a "default to MCP unless told otherwise" decision — **ask the person directly which they want**, since the two paths genuinely give different things:
+Tools, and what each returns:
+- `search_conversations`: finds calls by title, participants, linked account or deal, date range, internal/external, duration, direction, or call ID. Returns call metadata (ID, title, start time, duration, host, participants, linked accounts and deals), no content. **Defaults to the last 30 days** if no date range is given, so always pass one. Calls only, not emails.
+- `get_transcript`: one call's transcript, verbatim, in pages (request the next page until done). The first page adds call details, linked CRM accounts and deals, and participants. No AI. Content redacted in Gong stays redacted. **This is the full-content tool.**
+- `research_conversations`: an AI-written answer to one question across many calls and emails, optionally limited to accounts, deals, or people. Defaults to the last 30 days. Can take up to 120 seconds. With `includeSources: true` it returns excerpts with call IDs. These are AI-picked excerpts, not a literal keyword search.
+- `ask_account`, `ask_deal`, `generate_brief`: AI synthesis for one account, deal, or contact. `includeSources: true` returns links to the calls and emails used, not their content.
+- `search_crm_entities`, `search_person_entities`: look up account, deal, and person IDs by name for the other tools. No AI.
+- `get_session_context`: lists the Gong workspaces the person can access.
 
-- **MCP** — quick, no separate credentials, but every answer is Gong's AI synthesis (a brief, an account/deal Q&A answer, or a structured summary), never the actual words said on the call. Fine when the person wants "what happened" or "what's the state of this deal," not fine when they want to see or quote what was actually said.
-- **Direct API** — the only way to get an actual verbatim transcript. Needs the person to get their own Gong API key and set it up (see below); more setup, but it's real call content, not a summary of one.
+Access, which changes what's available:
+- **Personal access** (the setup Gong's docs walk through): each person signs in with their own Gong account and sees only what they can already see in Gong. All tools above are available. A manager sees only the calls their own Gong seat allows. When a manager asks about a rep's calls and the result looks thin, flag directly in results, not just at setup, that it may be limited by their Gong permissions.
+- **Shared access**: one org-wide token; only `ask_account`, `ask_deal`, `generate_brief`, and `get_session_context` are exposed. That means summaries only, no transcripts and no call search (flag directly in results, not just at setup).
 
-Ask something like: *"Gong's connector can only give you AI-generated summaries, never the actual transcript text — if you want real transcripts, that needs direct API access with its own setup instead. Which do you want: quick MCP-based Q&A, full transcripts via the API, or both?"* Then follow whichever path(s) they pick. Don't presume API just because it's "more thorough" — some people genuinely only want the summary path and shouldn't be walked through a credential setup they didn't ask for.
+Setup: a Gong tech admin creates the integration once (Admin center > Settings > MCP > MCP servers), and each person then adds the Gong connector in Claude (`https://mcp.gong.io/mcp`) and signs in with their own Gong account. Per Gong's docs, users need a paid Gong seat (collaborator accounts can't connect) and Claude needs a Pro, Max, Team, or Enterprise plan. Read-only. `access: "mcp"` once the tools are actually present in the session; record personal vs. shared in the notes. Otherwise `"planned"` with a note on which step is left.
 
-**If they choose MCP**: two independent setup choices apply. *Registration* is Automatic (marketplace/app-store connection, e.g. ChatGPT's or Copilot's directory, no admin-issued credentials) or Manual (a private integration — Gong issues a client ID/secret the admin installs in the connecting client; this is the path for "an enterprise Claude... console," since Claude isn't one of the preset marketplace connectors Gong lists — only Copilot and ChatGPT are). *Authorization context* is Personal access (each person's own Gong permissions) or Shared access (one org-wide token everyone sees the same data through). `access: "mcp"` once a connector is actually set up this way and connected.
-
-**If they choose the API**: this skill ships everything needed to actually pull transcripts, not just a description of the endpoints — `scripts/gong_client.py` (list calls, search call content, fetch and merge transcripts, resolve a rep's user ID), `scripts/extract_gong_ids.py` (pull Gong call IDs out of HubSpot meeting records), and `scripts/format_transcript.py` (write pulled transcripts to readable files). `references/gong_api_patterns.md` has the underlying endpoint/auth/pagination details, `references/gong_modes.md` has the account/deal/bulk/owner/content-search routing logic for deciding *which* calls to pull based on how the person phrased the request, and `references/gong_content_search.md` has the content-search-mode internals. Read whichever of those the query actually needs — don't reread all three for every Gong query.
-
-Getting the credential set up is the one part that needs care, because it's a real secret:
-1. Tell them what to get: a Gong API key with `api:calls:read:basic`, `api:calls:read:extensive`, and `api:calls:read:transcript` scopes, from their Gong admin (Company Settings → API in Gong).
-2. **Never ask them to paste the access key or secret into the chat, and never type a real secret value into a command yourself.** Give them the commands with a placeholder and have them fill in the real value themselves, in their own terminal — treat it exactly like a password.
-3. Ask macOS/Linux or Windows and give the matching instructions:
-
-   **macOS / Linux** — current session:
-   ```bash
-   export GONG_ACCESS_KEY="paste-your-access-key-here"
-   export GONG_SECRET="paste-your-secret-here"
-   ```
-   Persistent: add those two lines to `~/.zshrc` (modern macOS) or `~/.bashrc`/`~/.bash_profile` (Linux/older macOS), then `source` it or open a new terminal.
-
-   **Windows** — PowerShell, current session:
-   ```powershell
-   $env:GONG_ACCESS_KEY = "paste-your-access-key-here"
-   $env:GONG_SECRET = "paste-your-secret-here"
-   ```
-   Persistent (that Windows user account):
-   ```powershell
-   setx GONG_ACCESS_KEY "paste-your-access-key-here"
-   setx GONG_SECRET "paste-your-secret-here"
-   ```
-   `setx` only takes effect in *new* terminal windows — close and reopen before retrying. Same thing without the command line via Settings → System → About → Advanced system settings → Environment Variables.
-
-4. Verify with `python3 scripts/gong_client.py ping` — returns `{"ok": true, ...}` or a clear error, never the credential value itself.
-5. `GONG_BASE_URL` (only if their Gong tenant is region-pinned and calls 403 against the default) and `GONG_INTERNAL_DOMAINS` (comma-separated own-company domains, for the `--customer-facing` filter) aren't secrets — just tell them the values to set.
-
-`access: "api"` once `ping` confirms it's actually working; `status: "planned"` with a note on which step is left until then.
+Known limits compared with a direct API (say so when it matters): transcripts come one call at a time, so bulk export of many calls isn't practical (see `references/gong_modes.md` for small-batch saves); no literal word-for-word search across transcripts unless you read each one; full email threads aren't returned (only excerpts through `research_conversations`).
 
 **Zoom** — has an official MCP server, confirmed via Zoom's own developer docs and independent write-ups. Setup is an OAuth app registration in the Zoom App Marketplace (Client ID/Secret, defined OAuth scopes, the AI client's redirect URL registered back in Zoom). Once connected it exposes meeting summaries, full transcripts, recordings, notes and action items, plus Zoom Chat and calendar/scheduling — transcripts are a real, separate capability here, not summary-only. `access: "mcp"` once a connector is actually set up and connected; `status: "planned"` with a note on the OAuth app registration step until then.
 
